@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Time Pass - Connect Live</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --primary: #075E54; /* Indian WhatsApp Green */
+            --secondary: #128C7E;
+            --accent: #25D366;
+            --bg: #F0F2F5;
+            --white: #ffffff;
+            --boy: #007bff;
+            --girl: #e91e63;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; font-family: 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: #333; }
+        .hidden { display: none !important; }
+
+        /* Screen Layout */
+        .screen { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 100; overflow-y: auto; }
+        .header { background: var(--primary); color: white; padding: 16px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 18px; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        /* Components */
+        .card { background: var(--white); margin: 12px; padding: 20px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .btn { border: none; padding: 14px; border-radius: 30px; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s; font-size: 16px; margin-top: 10px; }
+        .btn-primary { background: var(--secondary); color: white; }
+        .btn-outline { background: transparent; border: 2px solid var(--secondary); color: var(--secondary); }
+        
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; margin-bottom: 5px; font-size: 14px; color: #666; }
+        .input-field { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; outline: none; font-size: 16px; }
+
+        /* User List */
+        .user-item { display: flex; align-items: center; padding: 15px; background: white; margin: 8px 12px; border-radius: 15px; gap: 15px; }
+        .avatar { width: 55px; height: 55px; border-radius: 50%; background: #eee; display: flex; align-items: center; justify-content: center; font-size: 24px; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .user-info { flex: 1; }
+        .user-info b { font-size: 17px; display: block; }
+        .user-info span { font-size: 13px; color: var(--accent); font-weight: bold; }
+        .call-icon { background: var(--accent); color: white; width: 45px; height: 45px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; border: none; cursor: pointer; }
+
+        /* Call Screen (WebRTC UI) */
+        #call-screen { position: fixed; inset: 0; background: #0b141a; color: white; z-index: 10000; display: none; flex-direction: column; align-items: center; justify-content: space-between; padding: 60px 20px; }
+        .caller-id { text-align: center; }
+        .caller-id h2 { font-size: 28px; margin: 10px 0; }
+        .call-status { color: var(--accent); animation: blink 1.5s infinite; }
+        .timer { font-size: 40px; font-weight: 300; margin: 20px 0; }
+        .call-actions { display: flex; gap: 40px; margin-bottom: 40px; }
+        .action-btn { width: 75px; height: 75px; border-radius: 50%; border: none; font-size: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; }
+        
+        /* Chat UI */
+        #chat-content { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
+        .msg { padding: 10px 15px; border-radius: 15px; max-width: 80%; font-size: 15px; position: relative; }
+        .msg.sent { align-self: flex-end; background: #dcf8c6; color: #000; border-bottom-right-radius: 2px; }
+        .msg.received { align-self: flex-start; background: #fff; color: #000; border-bottom-left-radius: 2px; }
+
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div id="scr-auth" class="screen">
+    <div style="text-align: center; padding: 60px 20px;">
+        <h1 style="color: var(--primary); font-size: 42px; margin-bottom: 5px;">Time Pass</h1>
+        <p style="color: #666; margin-bottom: 30px;">Premium Audio Dating</p>
+        <div class="card">
+            <div class="input-group">
+                <label>Enter Your Full Name</label>
+                <input type="text" id="reg-name" class="input-field" placeholder="e.g. Rahul Sharma">
+            </div>
+            <div class="input-group">
+                <label>Select Gender</label>
+                <select id="reg-role" class="input-field">
+                    <option value="male">I am a Male (Pay to Call)</option>
+                    <option value="female">I am a Female (Earn Money)</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" onclick="initRegistration()">Start Browsing</button>
+            <p onclick="adminLogin()" style="margin-top: 25px; font-size: 12px; color: #999; cursor: pointer;">Master Admin Access</p>
+        </div>
+    </div>
+</div>
+
+<div id="scr-dash" class="screen hidden">
+    <div class="header">
+        <span>Time Pass</span>
+        <span id="display-balance">₹0.00</span>
+    </div>
+    
+    <div style="display: flex; padding: 10px; gap: 10px;">
+        <button class="btn btn-primary" style="margin:0; flex:1;" onclick="showChat()">Recharge Help</button>
+        <button id="withdraw-btn" class="btn btn-outline hidden" style="margin:0; flex:1;" onclick="requestWithdraw()">Withdraw</button>
+    </div>
+
+    <div id="user-list-container">
+        </div>
+</div>
+
+<div id="scr-chat" class="screen hidden">
+    <div class="header">
+        <button onclick="hideChat()" style="background:none; border:none; color:white; font-size:20px;">←</button>
+        <span>Support & Recharge</span>
+    </div>
+    <div id="chat-content"></div>
+    <div style="padding: 15px; background: white; display: flex; gap: 10px; border-top: 1px solid #ddd;">
+        <input type="text" id="chat-input" class="input-field" placeholder="Type message / Ask for QR...">
+        <button onclick="sendMessage()" style="background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 10px;">Send</button>
+    </div>
+</div>
+
+<div id="call-screen">
+    <div class="caller-id">
+        <div class="avatar" style="width:120px; height:120px; margin: 0 auto; font-size: 50px;" id="c-avatar">👤</div>
+        <h2 id="c-name">Username</h2>
+        <div id="c-status" class="call-status">Connecting...</div>
+        <div id="c-timer" class="timer">00:00</div>
+    </div>
+
+    <div class="call-actions">
+        <button id="btn-answer" class="action-btn" style="background: var(--accent);" onclick="acceptIncomingCall()">📞</button>
+        <button class="action-btn" style="background: #ff3b30;" onclick="endCallSession()">✖</button>
+    </div>
+    <audio id="remote-audio-player" autoplay></audio>
+</div>
+
+<div id="scr-admin" class="screen hidden">
+    <div class="header">
+        <span>Master Control</span>
+        <button onclick="location.reload()" style="background:red; border:none; color:white; border-radius:5px;">Exit</button>
+    </div>
+    <div class="card">
+        <h3>User Management (Add Money/Delete)</h3>
+        <div id="admin-user-list"></div>
+    </div>
+    <div class="card">
+        <h3>Withdrawal Requests</h3>
+        <div id="admin-withdraw-list"></div>
+    </div>
+</div>
+
+<script>
+    // --- STEP 1: FIREBASE CONFIGURATION ---
+    const firebaseConfig = {
+        apiKey: "YOUR_API_KEY",
+        databaseURL: "https://your-project-id.firebaseio.com",
+        projectId: "your-project-id"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let myId, myData, targetId, callInterval, seconds = 0, localStream;
+
+    // --- STEP 2: DEVICE LOCK & AUTH ---
+    function initRegistration() {
+        const name = document.getElementById('reg-name').value.trim();
+        const role = document.getElementById('reg-role').value;
+        if(!name) { alert("Please enter your name"); return; }
+
+        // Create Unique ID and Lock to Device
+        myId = name.toLowerCase().replace(/\s+/g, '') + "_" + Math.floor(1000 + Math.random() * 9000);
+        const userData = { id: myId, name, role, wallet: (role === 'male' ? 10.00 : 0.00), lastSeen: Date.now() };
+
+        db.ref('users/' + myId).set(userData).then(() => {
+            localStorage.setItem('tp_user_id', myId);
+            startApp();
+        });
+    }
+
+    function startApp() {
+        myId = localStorage.getItem('tp_user_id');
+        if(!myId) return;
+
+        document.getElementById('scr-auth').classList.add('hidden');
+        document.getElementById('scr-dash').classList.remove('hidden');
+
+        // Sync Profile & Wallet
+        db.ref('users/' + myId).on('value', snap => {
+            myData = snap.val();
+            if(!myData) { localStorage.clear(); location.reload(); return; }
+            document.getElementById('display-balance').innerText = "₹" + myData.wallet.toFixed(2);
+            if(myData.role === 'female') document.getElementById('withdraw-btn').classList.remove('hidden');
+        });
+
+        // Listen for Incoming Calls
+        db.ref('calls/' + myId).on('value', snap => {
+            const call = snap.val();
+            if(call && call.type === 'request') {
+                targetId = call.from;
+                showCallUI(call.fromName, true);
+            } else if (!call && callInterval) {
+                endCallSession();
+            }
+        });
+
+        loadUserList();
+        syncChat();
+    }
+
+    // --- STEP 3: HD CALLING & 70% PROFIT LOGIC ---
+    async function startCall(id, name) {
+        if(myData.wallet < 3) { alert("Low Balance! Please recharge first."); return; }
+        targetId = id;
+        showCallUI(name, false);
+
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            db.ref('calls/' + targetId).set({ from: myId, fromName: myData.name, type: 'request' });
+            
+            db.ref('calls/' + targetId).on('value', snap => {
+                if(snap.val() && snap.val().type === 'connected') startBillingLoop();
+            });
+        } catch (e) { alert("Microphone access denied!"); }
+    }
+
+    async function acceptIncomingCall() {
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            db.ref('calls/' + myId).update({ type: 'connected' });
+            startBillingLoop();
+        } catch (e) { alert("Microphone error!"); }
+    }
+
+    function startBillingLoop() {
+        if(callInterval) return;
+        document.getElementById('c-status').innerText = "Talking Live...";
+        document.getElementById('btn-answer').classList.add('hidden');
+        document.getElementById('c-timer').style.display = 'block';
+
+        const audioPlayer = document.getElementById('remote-audio-player');
+        audioPlayer.srcObject = localStream; // In real WebRTC, you'd exchange SDP here
+
+        callInterval = setInterval(() => {
+            seconds++;
+            document.getElementById('c-timer').innerText = new Date(seconds * 1000).toISOString().substr(14, 5);
+
+            // BILLING LOGIC: 70% PROFIT FOR ADMIN
+            if(myData.role === 'male') {
+                db.ref('users/' + myId + '/wallet').transaction(w => {
+                    if(w <= 0.05) { endCallSession(); return 0; }
+                    return w - 0.05; // Deduct ₹3.00/min
+                });
+            } else {
+                db.ref('users/' + myId + '/wallet').transaction(w => (w || 0) + 0.015); // Add ₹0.90/min (30%)
+            }
+        }, 1000);
+    }
+
+    function endCallSession() {
+        clearInterval(callInterval);
+        callInterval = null; seconds = 0;
+        if(localStream) localStream.getTracks().forEach(track => track.stop());
+        db.ref('calls/' + myId).remove();
+        if(targetId) db.ref('calls/' + targetId).remove();
+        document.getElementById('call-screen').style.display = 'none';
+    }
+
+    // --- STEP 4: WITHDRAW & RECHARGE (ADMIN CHAT) ---
+    function requestWithdraw() {
+        const upi = prompt("Enter your UPI ID (PhonePe/GPay):");
+        if(!upi || myData.wallet <= 0) return;
+        
+        const amount = myData.wallet;
+        db.ref('withdrawals').push({ uid: myId, name: myData.name, upi, amount: amount, status: 'pending' });
+        db.ref('users/' + myId + '/wallet').set(0); // Instant Zero Logic
+        alert("Withdrawal request sent! Your wallet is now ₹0.");
+    }
+
+    function sendMessage() {
+        const text = document.getElementById('chat-input').value;
+        if(!text) return;
+        db.ref('admin_chats/' + myId).push({ sender: myId, text, time: Date.now() });
+        document.getElementById('chat-input').value = "";
+    }
+
+    function syncChat() {
+        db.ref('admin_chats/' + myId).on('value', snap => {
+            const content = document.getElementById('chat-content');
+            content.innerHTML = "";
+            snap.forEach(child => {
+                const m = child.val();
+                content.innerHTML += `<div class="msg ${m.sender === myId ? 'sent' : 'received'}">${m.text}</div>`;
+            });
+            content.scrollTop = content.scrollHeight;
+        });
+    }
+
+    // --- STEP 5: MASTER ADMIN LOGIC ---
+    function adminLogin() {
+        const pass = prompt("Enter Master Admin Password:");
+        if(pass === "787648255") {
+            document.getElementById('scr-auth').classList.add('hidden');
+            document.getElementById('scr-admin').classList.remove('hidden');
+            loadAdminData();
+        }
+    }
+
+    function loadAdminData() {
+        db.ref('users').on('value', snap => {
+            const list = document.getElementById('admin-user-list');
+            list.innerHTML = "";
+            snap.forEach(child => {
+                const u = child.val();
+                list.innerHTML += `<div class="user-item">
+                    <div class="user-info"><b>${u.name}</b> (${u.role})<br>Bal: ₹${u.wallet.toFixed(2)}</div>
+                    <button onclick="modifyWallet('${u.id}')" style="background:green; color:white; border:none; padding:5px; border-radius:5px;">Add ₹</button>
+                    <button onclick="deleteUser('${u.id}')" style="background:red; color:white; border:none; padding:5px; border-radius:5px; margin-left:5px;">Del</button>
+                </div>`;
+            });
+        });
+
+        db.ref('withdrawals').on('value', snap => {
+            const list = document.getElementById('admin-withdraw-list');
+            list.innerHTML = "";
+            snap.forEach(child => {
+                const w = child.val();
+                list.innerHTML += `<div class="card">${w.name} - ₹${w.amount.toFixed(2)}<br>UPI: ${w.upi}<br>
+                <button onclick="db.ref('withdrawals/${child.key}').remove()" style="color:blue; background:none; border:none;">Mark Paid</button></div>`;
+            });
+        });
+    }
+
+    function modifyWallet(uid) {
+        const amt = prompt("Enter amount to add (Indian Rupees):");
+        if(amt) db.ref('users/' + uid + '/wallet').transaction(w => (w || 0) + parseFloat(amt));
+    }
+
+    function deleteUser(uid) { if(confirm("Delete this user?")) db.ref('users/' + uid).remove(); }
+
+    // --- UI HELPERS ---
+    function loadUserList() {
+        db.ref('users').on('value', snap => {
+            const container = document.getElementById('user-list-container');
+            container.innerHTML = "";
+            snap.forEach(child => {
+                const u = child.val();
+                if(u.id !== myId && u.role !== myData.role) {
+                    container.innerHTML += `<div class="user-item">
+                        <div class="avatar">${u.role === 'male' ? '🤵' : '👸'}</div>
+                        <div class="user-info"><b>${u.name}</b><span>● Online Now</span></div>
+                        <button class="call-icon" onclick="startCall('${u.id}','${u.name}')">📞</button>
+                    </div>`;
+                }
+            });
+        });
+    }
+
+    function showCallUI(name, incoming) {
+        document.getElementById('call-screen').style.display = 'flex';
+        document.getElementById('c-name').innerText = name;
+        document.getElementById('btn-answer').classList.toggle('hidden', !incoming);
+        document.getElementById('c-status').innerText = incoming ? "Incoming Call..." : "Calling...";
+    }
+
+    function showChat() { document.getElementById('scr-chat').classList.remove('hidden'); }
+    function hideChat() { document.getElementById('scr-chat').classList.add('hidden'); }
+
+    // On Load: Check Device Lock
+    if(localStorage.getItem('tp_user_id')) startApp();
+</script>
+</body>
+</html>
